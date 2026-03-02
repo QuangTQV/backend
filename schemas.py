@@ -14,6 +14,7 @@ SeasonStatus = Literal["active", "ended"]
 
 # ── User ──────────────────────────────────────────────────────────────────────
 
+
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=2, max_length=50)
     wallet_address: str = Field(..., min_length=10, max_length=100)
@@ -29,6 +30,11 @@ class UserOut(BaseModel):
 
 
 # ── Season ────────────────────────────────────────────────────────────────────
+class SeasonCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    start_date: date
+    end_date: date
+
 
 class SeasonOut(BaseModel):
     id: UUID
@@ -39,11 +45,14 @@ class SeasonOut(BaseModel):
     base_reward_pool: float
     yield_generated: float
     total_reward_pool: float
+    yieldplay_pool_id: str | None = None
+    yieldplay_round_id: str | None = None
 
     model_config = {"from_attributes": True}
 
 
 # ── Join Season ───────────────────────────────────────────────────────────────
+
 
 class JoinSeasonRequest(BaseModel):
     user_id: UUID
@@ -61,6 +70,7 @@ class JoinSeasonResponse(BaseModel):
 
 
 # ── Game ──────────────────────────────────────────────────────────────────────
+
 
 class StartGameRequest(BaseModel):
     user_id: UUID
@@ -91,6 +101,7 @@ class GameStateResponse(BaseModel):
 
 # ── Leaderboard ───────────────────────────────────────────────────────────────
 
+
 class LeaderboardEntry(BaseModel):
     rank: int
     user_id: UUID
@@ -108,6 +119,7 @@ class LeaderboardResponse(BaseModel):
 
 
 # ── Season Progress ───────────────────────────────────────────────────────────
+
 
 class DailyScoreEntry(BaseModel):
     play_date: date

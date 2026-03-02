@@ -2,14 +2,18 @@
 Mock YieldPlay SDK – simulates the real API calls.
 Replace HTTP calls with real endpoint when SDK is live.
 """
-import uuid
+
 import random
+import uuid
 from datetime import datetime, timezone
+
+from pydantic import BaseModel, Field
 
 from config import settings
 from services.types import (
-    StakeSplit,
     SeasonResult,
+    StakeSplit,
+    YieldPlayCreatePoolResponse,
     YieldPlayDistribution,
     YieldPlayJoinResponse,
     YieldPlayPoolStatus,
@@ -18,9 +22,62 @@ from services.types import (
 
 PARTICIPATION_FEE_RATIO: float = settings.PARTICIPATION_FEE_RATIO  # 2%
 TOP3_WEIGHTS: list[float] = [0.50, 0.30, 0.20]
-MOCK_APY: float = 0.045       # 4.5% APY
+MOCK_APY: float = 0.045  # 4.5% APY
 SEASON_DAYS: int = 30
 MOCK_STAKE_PER_USER: float = 10.0  # giả định mỗi user stake 10 USDC
+
+
+class SerializedTxData(BaseModel):
+    """Data containing the base64 transaction string."""
+
+    transaction: str = Field(description="Base64 encoded transaction string")
+
+
+class SerializedTxResponse(BaseModel):
+    """Response wrapper for transaction building endpoints."""
+
+    success: bool = Field(default=True)
+    data: SerializedTxData
+    trace_id: str = Field(default="tx-builder")
+
+
+# ── 1. Tạo Pool ────────────────────────────────────────────────────────────────
+
+
+async def create_pool(
+    name: str,
+    start_time: int,  # unix timestamp
+    end_time: int,  # unix timestamp
+) -> YieldPlayCreatePoolResponse:
+    """
+    Mock POST /pools
+
+    API thật:
+        payload = CreateRoundRequest(
+            ticket_base_price=int(ticket_base_price * 1_000_000),  # lamport
+            ticket_price_jump=int(ticket_price_jump * 1_000_000),
+            start_time=start_time,
+            end_time=end_time,
+        )
+        response = await contract_connector_client.create_round(payload)
+        pool.round_id = response.data.round_id  # ID on-chain
+
+    Mock: trả về pool_id và round_id giả.
+    """
+    mock_pool_id = str(uuid.uuid4())
+
+    return YieldPlayCreatePoolResponse(
+        success=True,
+        pool_id=mock_pool_id,
+        name=name,
+        start_time=start_time,
+        end_time=end_time,
+        status="active",
+        message=f"pool created. pool_id={mock_pool_id}",
+    )
+
+
+# ----------------------------------------------------
 
 
 def calculate_stake_split(amount_staked: float) -> StakeSplit:
@@ -74,7 +131,7 @@ async def submit_results(
             user_id=entry.user_id,
             reward_usdc=round(total_pool * TOP3_WEIGHTS[i], 4),
         )
-        for i, entry in enumerate(sorted_results[:len(TOP3_WEIGHTS)])
+        for i, entry in enumerate(sorted_results[: len(TOP3_WEIGHTS)])
     ]
 
     return YieldPlaySubmitResponse(

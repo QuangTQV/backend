@@ -2,11 +2,12 @@
 Pydantic models cho service layer.
 Tách riêng khỏi schemas.py (API layer) để tránh circular import.
 """
+
 from __future__ import annotations
 
 from typing import Literal
-from pydantic import BaseModel, Field
 
+from pydantic import BaseModel, Field
 
 # ── Scoring / Word evaluation ──────────────────────────────────────────────────
 
@@ -21,6 +22,7 @@ class LetterEval(BaseModel):
 
 
 # ── YieldPlay SDK ──────────────────────────────────────────────────────────────
+
 
 class StakeSplit(BaseModel):
     """Phân chia số tiền stake thành fee và principal."""
@@ -90,3 +92,33 @@ class EndSeasonResponse(BaseModel):
 
     message: str
     yieldplay_response: YieldPlaySubmitResponse
+
+
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+
+class YieldPlayCreatePoolResponse(BaseModel):
+    success: bool = Field(..., description="Indicates whether pool creation succeeded")
+    pool_id: UUID = Field(..., description="Unique identifier of the created pool")
+    name: str = Field(..., description="Name of the pool")
+    start_time: datetime = Field(..., description="Pool start timestamp (UTC)")
+    end_time: datetime = Field(..., description="Pool end timestamp (UTC)")
+    status: str = Field(..., description="Current status of the pool (e.g., active)")
+    message: str = Field(..., description="Human-readable status message")
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "success": True,
+                "pool_id": "550e8400-e29b-41d4-a716-446655440000",
+                "name": "Wordle Season 1",
+                "start_time": "2026-03-01T00:00:00Z",
+                "end_time": "2026-03-30T23:59:59Z",
+                "status": "active",
+                "message": "pool created. pool_id=550e8400-e29b-41d4-a716-446655440000",
+            }
+        }
+    }

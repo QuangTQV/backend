@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -8,19 +8,64 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import DailyAttempt, Season, SeasonParticipant, User, YieldPlayLog
-from schemas import JoinSeasonRequest, JoinSeasonResponse, SeasonOut
+from schemas import JoinSeasonRequest, JoinSeasonResponse, SeasonCreate, SeasonOut
 from services.types import EndSeasonResponse, SeasonResult
-from services.yieldplay_mock import calculate_stake_split, join_season, submit_results
+from services.yieldplay_mock import calculate_stake_split, create_pool, join_season, submit_results
 
 router = APIRouter(prefix="/seasons", tags=["seasons"])
+
+
+@router.post("", response_model=SeasonOut, status_code=201)
+async def create_season(
+    body: SeasonCreate,
+    db: AsyncSession = Depends(get_db),
+) -> SeasonOut:
+    """
+    Admin tạo season mới.
+    Tự động gọi YieldPlay POST /pools để tạo pool on-chain.
+    """
+    if body.end_date <= body.start_date:
+        raise HTTPException(status_code=400, detail="end_date phải sau start_date")
+
+    # Gọi YieldPlay tạo pool trước
+    start_ts = int(
+        datetime.combine(body.start_date, datetime.min.time())
+        .replace(tzinfo=timezone.utc)
+        .timestamp()
+    )
+    end_ts = int(
+        datetime.combine(body.end_date, datetime.min.time())
+        .replace(tzinfo=timezone.utc)
+        .timestamp()
+    )
+
+    pool_response = await create_pool(
+        name=body.name,
+        start_time=start_ts,
+        end_time=end_ts,
+    )
+
+    if not pool_response.success:
+        raise HTTPException(status_code=502, detail="Failed to create YieldPlay pool")
+
+    # Lưu season vào DB với pool_id + round_id từ YieldPlay
+    season = Season(
+        name=body.name,
+        start_date=body.start_date,
+        end_date=body.end_date,
+        status="active",
+        yieldplay_pool_id=pool_response.pool_id,
+    )
+    db.add(season)
+    await db.flush()
+    await db.refresh(season)
+    return SeasonOut.model_validate(season)
 
 
 @router.get("/active", response_model=SeasonOut)
 async def get_active_season(db: AsyncSession = Depends(get_db)) -> SeasonOut:
     result = await db.execute(
-        select(Season)
-        .where(Season.status == "active")
-        .order_by(Season.created_at.desc())
+        select(Season).where(Season.status == "active").order_by(Season.created_at.desc())
     )
     season = result.scalar_one_or_none()
     if season is None:
@@ -35,6 +80,22 @@ async def get_season(season_id: str, db: AsyncSession = Depends(get_db)) -> Seas
     if season is None:
         raise HTTPException(status_code=404, detail="Season not found")
     return SeasonOut.model_validate(season)
+
+
+@router.get("/check/{season_id}/{user_id}", response_model=bool)
+async def check_participation(
+    season_id: str,
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+) -> bool:
+    """Kiểm tra user đã tham gia season chưa."""
+    result = await db.execute(
+        select(SeasonParticipant).where(
+            SeasonParticipant.season_id == season_id,
+            SeasonParticipant.user_id == user_id,
+        )
+    )
+    return result.scalar_one_or_none() is not None
 
 
 @router.post("/join", response_model=JoinSeasonResponse, status_code=201)
